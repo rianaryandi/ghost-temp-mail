@@ -1,0 +1,320 @@
+<!DOCTYPE html>
+<html lang="id">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Ghost Temp Mail</title>
+<meta name="description" content="Email sementara sekali pakai. Buat alamat, terima email, tanpa daftar.">
+<link rel="icon" href="/logo.png">
+<style>
+*{box-sizing:border-box;margin:0;-webkit-tap-highlight-color:transparent}
+html,body{width:100%;min-height:100vh;min-height:100dvh}
+body{font-family:system-ui,-apple-system,"Segoe UI",Roboto,sans-serif;color:#eaf4ff;
+background:radial-gradient(90% 45% at 85% -5%,rgba(37,99,235,.55),transparent 60%),radial-gradient(80% 40% at 0% 105%,rgba(14,165,233,.35),transparent 60%),linear-gradient(165deg,#071633 0%,#040a1e 55%,#020617 100%);
+background-attachment:fixed;padding:max(12px,env(safe-area-inset-top)) 16px max(14px,env(safe-area-inset-bottom));position:relative}
+body:before{content:"";position:fixed;inset:0;opacity:.16;pointer-events:none;
+background:linear-gradient(rgba(56,189,248,.25) 1px,transparent 1px),linear-gradient(90deg,rgba(56,189,248,.25) 1px,transparent 1px);
+background-size:44px 44px;mask-image:linear-gradient(#000,transparent 70%)}
+.wrap{position:relative;display:flex;flex-direction:column;gap:10px;max-width:680px;margin:0 auto}
+header{display:flex;align-items:center;gap:13px}
+.logo{width:50px;height:50px;flex:0 0 50px;border-radius:17px;overflow:hidden;border:1px solid rgba(56,189,248,.65);
+box-shadow:0 0 24px rgba(34,211,238,.45),inset 0 0 18px rgba(37,99,235,.5);background:#050d24}
+.logo img{width:100%;height:100%;object-fit:cover;display:block}
+h1{font-size:19px;white-space:nowrap;letter-spacing:.06em;line-height:1.05}
+h1 span{color:#22d3ee;text-shadow:0 0 14px rgba(34,211,238,.8)}
+.sub{color:#93a9c9;font-size:12.5px;margin-top:4px}
+.live{margin-left:auto;display:flex;align-items:center;gap:6px;font-size:11px;font-weight:800;letter-spacing:.1em;color:#34d399;
+border:1px solid rgba(52,211,153,.5);border-radius:999px;padding:6px 10px;background:rgba(6,40,30,.45)}
+.dot{width:8px;height:8px;border-radius:50%;background:#34d399;box-shadow:0 0 10px #34d399;animation:pulse 1.6s ease-in-out infinite}
+@keyframes pulse{50%{opacity:.35}}
+.card{background:linear-gradient(150deg,rgba(19,42,92,.78),rgba(6,15,40,.82));border:1px solid rgba(56,189,248,.38);
+border-radius:18px;padding:13px;box-shadow:0 14px 34px rgba(0,0,0,.35),inset 0 1px 0 rgba(186,230,253,.16);backdrop-filter:blur(8px)}
+.label{font-size:11px;letter-spacing:.18em;color:#7dd3fc;font-weight:800;margin-bottom:8px}
+.addr{font-size:clamp(16px,5vw,20px);font-weight:800;word-break:break-all;line-height:1.3;min-height:26px}
+.addr b{color:#22d3ee}
+.meta{color:#93a9c9;font-size:12px;margin-top:7px}
+.row{display:flex;gap:10px;margin-top:11px}
+button{font:inherit;font-weight:800;cursor:pointer;min-height:48px;border-radius:14px;padding:12px 14px;flex:1;color:#eaf4ff;
+background:rgba(30,58,138,.6);border:1px solid rgba(56,189,248,.5);transition:transform .12s ease,opacity .12s ease;
+clip-path:polygon(10px 0,100% 0,100% calc(100% - 10px),calc(100% - 10px) 100%,0 100%,0 10px)}
+button:active{transform:scale(.96)}
+button:disabled{opacity:.55;cursor:wait}
+.primary{background:linear-gradient(120deg,#22d3ee,#2563eb);border:none;color:#fff;box-shadow:0 0 22px rgba(34,211,238,.5)}
+.status{font-size:13px;color:#93a9c9;margin-top:10px;min-height:18px}
+.status.err{color:#fb7185}.status.ok{color:#34d399}
+.domhead{display:flex;justify-content:space-between;align-items:center;margin-bottom:9px}
+.domhead .label{margin:0}
+.count{font-size:11px;font-weight:800;color:#06283d;background:#22d3ee;border-radius:999px;padding:4px 10px;box-shadow:0 0 14px rgba(34,211,238,.55)}
+.chips{display:flex;flex-wrap:wrap;gap:6px}
+.chip{font-size:11.5px;font-weight:700;color:#bcd7f5;border:1px solid rgba(56,189,248,.35);background:rgba(8,25,58,.65);
+border-radius:999px;padding:8px 11px;min-height:0;flex:0 1 auto;clip-path:none;cursor:pointer}
+.chip.on{color:#fff;background:linear-gradient(120deg,rgba(34,211,238,.9),rgba(37,99,235,.9));border-color:transparent;box-shadow:0 0 16px rgba(34,211,238,.55)}
+.inboxhead{display:flex;align-items:center;gap:10px}
+.inboxhead h2{font-size:17px;letter-spacing:.04em}
+.badge{font-size:11px;font-weight:800;color:#06283d;background:#22d3ee;border-radius:999px;padding:3px 9px}
+.refresh{flex:0 0 auto;min-height:44px;padding:9px 16px;margin-left:auto;font-size:13.5px}
+.empty{color:#93a9c9;text-align:center;padding:24px 10px;font-size:14px;line-height:1.65}
+.mail{width:100%;text-align:left;display:block;margin-top:9px;padding:11px 13px;border-radius:16px;clip-path:none;min-height:0;
+background:rgba(2,8,23,.55);border:1px solid rgba(56,189,248,.2)}
+.mail.unread{border-color:rgba(34,211,238,.75);box-shadow:0 0 16px rgba(34,211,238,.22)}
+.from{font-weight:800;font-size:14.5px;display:flex;gap:8px;align-items:center;word-break:break-all}
+.new{font-size:10px;letter-spacing:.1em;color:#22d3ee;flex:0 0 auto}
+.time{margin-left:auto;color:#93a9c9;font-size:11.5px;font-weight:600;flex:0 0 auto}
+.subj{font-size:14px;margin-top:4px;word-break:break-word}
+.snip{color:#93a9c9;font-size:12.5px;margin-top:3px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.reader{display:none}
+.reader.open{display:block}
+.reader h3{font-size:17px;word-break:break-word}
+.rmeta{color:#93a9c9;font-size:12.5px;line-height:1.6;margin-top:5px;word-break:break-all}
+.body{white-space:pre-wrap;word-break:break-word;font-size:14.5px;line-height:1.65;color:#cfe6ff;
+background:rgba(2,8,23,.55);border:1px solid rgba(56,189,248,.18);border-radius:14px;padding:12px;margin-top:10px;max-height:55dvh;overflow:auto}
+.note{text-align:center;color:#64748b;font-size:11.5px;line-height:1.65;padding:2px 8px}
+.spin{display:inline-block;width:14px;height:14px;border:2px solid rgba(255,255,255,.35);border-top-color:#fff;border-radius:50%;animation:sp .7s linear infinite;vertical-align:-2px;margin-right:7px}
+@keyframes sp{to{transform:rotate(360deg)}}
+.overlay{position:fixed;inset:0;background:rgba(2,6,20,.72);display:none;place-items:center;padding:20px;z-index:50;backdrop-filter:blur(4px)}
+.overlay.open{display:grid}
+.dialog{width:100%;max-width:380px;background:linear-gradient(150deg,#12305e,#060f28);border:1px solid rgba(56,189,248,.55);
+border-radius:20px;padding:20px;box-shadow:0 24px 60px rgba(0,0,0,.55),0 0 30px rgba(34,211,238,.25)}
+.dialog h3{font-size:17px;margin-bottom:8px}
+.dialog p{color:#bcd7f5;font-size:14px;line-height:1.6}
+@media (prefers-reduced-motion:reduce){.spin,.dot{animation:none}button{transition:none}}
+</style>
+</head>
+<body>
+<div class="wrap">
+<header>
+  <div class="logo"><img src="/logo.png" alt="Logo Ghost"></div>
+  <div><h1>GHOST <span>TEMP MAIL</span></h1><div class="sub">Email sementara dari masa depan</div></div>
+  <div class="live"><span class="dot"></span>AKTIF</div>
+</header>
+
+<section class="card" aria-label="Alamat aktif">
+  <div class="label">ALAMAT AKTIF</div>
+  <div class="addr" id="addr">Memuat...</div>
+  <div class="meta">Siap menerima email &middot; refresh otomatis tiap 15 detik</div>
+  <div class="row">
+    <button class="primary" id="btnCopy" type="button">Salin Alamat</button>
+    <button id="btnChange" type="button">Ganti Alamat</button>
+  </div>
+  <div class="status" id="status" role="status"></div>
+</section>
+
+<section class="card" aria-label="Pilih domain">
+  <div class="domhead"><div class="label">PILIH DOMAIN</div><span class="count">10 DOMAIN</span></div>
+  <div class="chips" id="chips"></div>
+  <div class="meta">Semua domain masuk ke inbox yang sama.</div>
+</section>
+
+<section class="card reader" id="reader" aria-label="Baca email">
+  <div class="label">BACA EMAIL</div>
+  <h3 id="rSubj"></h3>
+  <div class="rmeta" id="rMeta"></div>
+  <div class="body" id="rBody"></div>
+  <div class="row"><button id="btnBack" type="button">Kembali ke Inbox</button></div>
+</section>
+
+<section class="card" id="inboxCard" aria-label="Inbox">
+  <div class="inboxhead"><h2>INBOX</h2><span class="badge" id="count">0</span>
+    <button class="refresh primary" id="btnRefresh" type="button">Refresh</button></div>
+  <div id="list"><div class="empty">Menunggu email masuk...</div></div>
+</section>
+
+<div class="note">Sekali pakai &middot; jangan untuk akun penting / bank / pemulihan password.<br>
+Sebagian situs memblokir domain email sementara. Sesi hanya disimpan di browser ini.</div>
+</div>
+
+<div class="overlay" id="confirmOverlay" role="dialog" aria-modal="true" aria-labelledby="confirmTitle">
+  <div class="dialog">
+    <h3 id="confirmTitle">Ganti alamat?</h3>
+    <p>Alamat baru dibuat dan inbox alamat lama ditinggalkan. Email yang sudah masuk tidak bisa dibuka lagi dari sini.</p>
+    <div class="row">
+      <button id="btnCancel" type="button">Batal</button>
+      <button class="primary" id="btnOk" type="button">Oke</button>
+    </div>
+  </div>
+</div>
+
+<script>
+(function(){
+"use strict";
+var DOMAINS=["sharklasers.com","grr.la","guerrillamail.com","spam4.me","guerrillamail.info",
+"guerrillamail.biz","guerrillamail.de","guerrillamail.net","guerrillamail.org","guerrillamailblock.com"];
+var KEY="ghost_temp_mail_v2";
+var state=null,busy=false;
+var $=function(id){return document.getElementById(id)};
+var addrEl=$("addr"),statusEl=$("status"),listEl=$("list"),countEl=$("count"),chipsEl=$("chips");
+
+function setStatus(m,k){statusEl.textContent=m||"";statusEl.className="status"+(k?" "+k:"")}
+function save(){try{localStorage.setItem(KEY,JSON.stringify(state))}catch(e){}}
+function load(){try{return JSON.parse(localStorage.getItem(KEY)||"null")}catch(e){return null}}
+function esc(s){return String(s==null?"":s).replace(/[&<>"']/g,function(c){
+  return {"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]})}
+function stripHtml(html){var d=document.createElement("div");
+  d.innerHTML=String(html||"").replace(/<br\s*\/?>/gi,"\n").replace(/<\/p>/gi,"\n\n");
+  return (d.textContent||"").trim()}
+function email(){return state?state.user+"@"+state.domain:""}
+function renderAddr(){
+  if(!state){addrEl.textContent="-";return}
+  addrEl.innerHTML=esc(state.user)+"<b>@"+esc(state.domain)+"</b>";
+  Array.prototype.forEach.call(chipsEl.children,function(ch){
+    ch.classList.toggle("on",ch.dataset.domain===state.domain)});
+}
+DOMAINS.forEach(function(dom){
+  var b=document.createElement("button");
+  b.type="button";b.className="chip";b.textContent=dom;b.dataset.domain=dom;
+  b.addEventListener("click",function(){
+    if(!state)return;
+    state.domain=dom;save();renderAddr();
+    setStatus("Domain diganti ke "+dom+". Inbox tetap sama.","ok");
+  });
+  chipsEl.appendChild(b);
+});
+
+function api(action,extra){
+  var body=Object.assign({action:action},extra||{});
+  if(state&&state.sid&&action!=="create")body.sid=state.sid;
+  return fetch("/api/mail",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify(body)})
+    .then(function(r){return r.json().then(function(j){
+      if(!r.ok||!j.ok)throw new Error(j.error||("http "+r.status));
+      return j.data})});
+}
+function randomUser(){
+  var chars="abcdefghijklmnopqrstuvwxyz0123456789",s="ghost";
+  for(var i=0;i<8;i++)s+=chars[Math.floor(Math.random()*chars.length)];
+  return s;
+}
+function renderList(list){
+  countEl.textContent=String(list.length);
+  if(!list.length){
+    listEl.innerHTML='<div class="empty">Inbox kosong.<br>Kirim email ke alamat di atas, lalu refresh.</div>';
+    return;
+  }
+  listEl.innerHTML="";
+  list.forEach(function(m){
+    var b=document.createElement("button");
+    b.type="button";b.className="mail"+(String(m.mail_read)==="0"?" unread":"");
+    b.innerHTML='<div class="from">'+esc(m.mail_from||"(tanpa pengirim)")
+      +(String(m.mail_read)==="0"?'<span class="new">BARU</span>':"")
+      +'<span class="time">'+esc(m.mail_date||"")+'</span></div>'
+      +'<div class="subj">'+esc(m.mail_subject||"(tanpa subjek)")+'</div>'
+      +'<div class="snip">'+esc(m.mail_excerpt||"")+'</div>';
+    b.addEventListener("click",function(){openMail(m)});
+    listEl.appendChild(b);
+  });
+}
+function refresh(silent){
+  if(!state||busy)return Promise.resolve(false);
+  busy=true;
+  var btn=$("btnRefresh");btn.disabled=true;
+  if(!silent)btn.innerHTML='<span class="spin"></span>Memuat...';
+  return api("list").then(function(data){
+    renderList((data&&data.list)||[]);
+    if(!silent)setStatus("Inbox diperbarui.","ok");
+    return true;
+  }).catch(function(){
+    if(!silent)setStatus("Gagal refresh inbox. Coba lagi.","err");
+    return false;
+  }).then(function(ok){
+    busy=false;btn.disabled=false;btn.textContent="Refresh";
+    return ok;
+  });
+}
+function openMail(m){
+  setStatus("Membuka email...");
+  api("read",{id:String(m.mail_id)}).then(function(data){
+    var mail=data||m;
+    $("rSubj").textContent=mail.mail_subject||"(tanpa subjek)";
+    $("rMeta").textContent="Dari: "+(mail.mail_from||"-")+"  |  "+(mail.mail_date||"");
+    var body=mail.mail_body||m.mail_body||m.mail_excerpt||"";
+    $("rBody").textContent=(mail.content_type==="html"||/<[a-z][\s\S]*>/i.test(body))?stripHtml(body):String(body).trim();
+    $("reader").classList.add("open");
+    $("inboxCard").style.display="none";
+    setStatus("");
+    window.scrollTo({top:0,behavior:"smooth"});
+  }).catch(function(){setStatus("Gagal membuka email.","err")});
+}
+function applySession(data,keepDomain){
+  if(!data||!data.email_addr||!data.sid_token)throw new Error("bad");
+  var parts=String(data.email_addr).split("@");
+  state={user:parts[0],domain:(keepDomain&&state&&DOMAINS.indexOf(state.domain)>=0)?state.domain
+    :(DOMAINS.indexOf(parts[1])>=0?parts[1]:DOMAINS[0]),
+    sid:data.sid_token,created:Date.now()};
+  save();renderAddr();
+}
+function createAddress(keepDomain){
+  setStatus("Membuat alamat baru...");
+  return api("create").then(function(data){
+    applySession(data,keepDomain);
+    setStatus("Alamat siap dipakai.","ok");
+    return refresh(true);
+  }).catch(function(){
+    addrEl.textContent="-";
+    setStatus("Gagal membuat alamat. Coba refresh halaman.","err");
+  });
+}
+function changeAddress(){
+  var btn=$("btnChange");btn.disabled=true;btn.innerHTML='<span class="spin"></span>Memuat...';
+  api("change",{user:randomUser()}).then(function(data){
+    applySession(data,true);
+    $("reader").classList.remove("open");
+    $("inboxCard").style.display="";
+    setStatus("Alamat diganti. Inbox lama ditinggalkan.","ok");
+    return refresh(true);
+  }).catch(function(){
+    state=null;
+    return createAddress(true);
+  }).then(function(){
+    btn.disabled=false;btn.textContent="Ganti Alamat";
+  });
+}
+
+$("btnCopy").addEventListener("click",function(){
+  if(!state)return;
+  var done=function(){setStatus("Alamat disalin: "+email(),"ok")};
+  if(navigator.clipboard&&navigator.clipboard.writeText){
+    navigator.clipboard.writeText(email()).then(done).catch(function(){fallback();done()});
+  }else{fallback();done()}
+  function fallback(){
+    var t=document.createElement("textarea");
+    t.value=email();document.body.appendChild(t);t.select();
+    try{document.execCommand("copy")}catch(e){}
+    t.remove();
+  }
+});
+$("btnChange").addEventListener("click",function(){
+  if(state)$("confirmOverlay").classList.add("open");
+});
+$("btnCancel").addEventListener("click",function(){
+  $("confirmOverlay").classList.remove("open");
+});
+$("btnOk").addEventListener("click",function(){
+  $("confirmOverlay").classList.remove("open");
+  changeAddress();
+});
+$("confirmOverlay").addEventListener("click",function(e){
+  if(e.target===this)this.classList.remove("open");
+});
+$("btnRefresh").addEventListener("click",function(){refresh(false)});
+$("btnBack").addEventListener("click",function(){
+  $("reader").classList.remove("open");
+  $("inboxCard").style.display="";
+  refresh(true);
+});
+
+state=load();
+if(state&&state.user&&state.sid&&DOMAINS.indexOf(state.domain)>=0){
+  renderAddr();
+  setStatus("Alamat sebelumnya dipulihkan dari browser ini.","ok");
+  refresh(true).then(function(ok){if(!ok)createAddress(true)});
+}else{
+  state=null;
+  createAddress(false);
+}
+setInterval(function(){refresh(true)},15000);
+document.addEventListener("visibilitychange",function(){
+  if(!document.hidden)refresh(true);
+});
+})();
+</script>
+</body>
+</html>
