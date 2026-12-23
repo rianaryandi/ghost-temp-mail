@@ -66,8 +66,20 @@ background:rgba(2,8,23,.55);border:1px solid rgba(56,189,248,.2)}
 .reader.open{display:block}
 .reader h3{font-size:17px;word-break:break-word}
 .rmeta{color:#93a9c9;font-size:12.5px;line-height:1.6;margin-top:5px;word-break:break-all}
-.body{white-space:pre-wrap;word-break:break-word;font-size:14.5px;line-height:1.65;color:#cfe6ff;
-background:rgba(2,8,23,.55);border:1px solid rgba(56,189,248,.18);border-radius:14px;padding:12px;margin-top:10px;max-height:55dvh;overflow:auto}
+.body{text-align:left;overflow-wrap:anywhere;word-break:break-word;font-size:14.5px;line-height:1.65;color:#cfe6ff;
+background:rgba(2,8,23,.55);border:1px solid rgba(56,189,248,.18);border-radius:14px;padding:14px;margin-top:10px;max-height:55dvh;overflow:auto;overflow-x:hidden}
+.body p{margin:0 0 12px;text-align:left}
+.body p:last-child{margin-bottom:0}
+.body h4,.body h5,.body h6{font-size:15.5px;line-height:1.45;margin:14px 0 8px;color:#eaf4ff;text-align:left}
+.body ul,.body ol{margin:0 0 12px;padding-left:22px;text-align:left}
+.body li{margin:0 0 5px}
+.body blockquote{margin:0 0 12px;padding:8px 12px;border-left:3px solid rgba(56,189,248,.6);color:#bcd7f5;text-align:left}
+.body a{color:#38bdf8;text-decoration:underline;text-underline-offset:2px;overflow-wrap:anywhere;word-break:break-word}
+.body a.mail-cta{display:inline-block;margin:4px 0 12px;padding:12px 22px;border-radius:12px;color:#fff;font-weight:800;
+text-decoration:none;background:linear-gradient(120deg,#22d3ee,#2563eb);box-shadow:0 0 18px rgba(34,211,238,.4);
+clip-path:polygon(9px 0,100% 0,100% calc(100% - 9px),calc(100% - 9px) 100%,0 100%,0 9px)}
+.body a.mail-cta:active{transform:scale(.97)}
+.body .mail-hr{border:none;border-top:1px solid rgba(56,189,248,.25);margin:14px 0}
 .note{text-align:center;color:#64748b;font-size:11.5px;line-height:1.65;padding:2px 8px}
 .spin{display:inline-block;width:14px;height:14px;border:2px solid rgba(255,255,255,.35);border-top-color:#fff;border-radius:50%;animation:sp .7s linear infinite;vertical-align:-2px;margin-right:7px}
 @keyframes sp{to{transform:rotate(360deg)}}
@@ -149,9 +161,169 @@ function save(){try{localStorage.setItem(KEY,JSON.stringify(state))}catch(e){}}
 function load(){try{return JSON.parse(localStorage.getItem(KEY)||"null")}catch(e){return null}}
 function esc(s){return String(s==null?"":s).replace(/[&<>"']/g,function(c){
   return {"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]})}
-function stripHtml(html){var d=document.createElement("div");
-  d.innerHTML=String(html||"").replace(/<br\s*\/?>/gi,"\n").replace(/<\/p>/gi,"\n\n");
-  return (d.textContent||"").trim()}
+function cleanText(s){
+  var t=document.createElement("textarea");
+  t.innerHTML=String(s==null?"":s).replace(/<[^>]*>/g," ");
+  return t.value.replace(/\s+/g," ").trim();
+}
+/* Render isi email rapi + aman: HTML email disanitasi ke elemen whitelist
+   (paragraf rata kiri, link bisa diklik, tombol CTA jelas). Script/iframe/
+   form/gambar tracking dibuang, semua atribut selain href aman dibuang. */
+var SKIP_TAGS={SCRIPT:1,STYLE:1,IFRAME:1,OBJECT:1,EMBED:1,FORM:1,INPUT:1,TEXTAREA:1,
+SELECT:1,OPTION:1,LINK:1,META:1,TITLE:1,HEAD:1,NOSCRIPT:1,SVG:1,CANVAS:1,VIDEO:1,AUDIO:1,SOURCE:1};
+var BLOCK_TAGS={P:1,DIV:1,SECTION:1,ARTICLE:1,HEADER:1,FOOTER:1,MAIN:1,TABLE:1,THEAD:1,TBODY:1,TFOOT:1,TR:1,TD:1,TH:1,CENTER:1,FIGURE:1,FIGCAPTION:1};
+var HEAD_TAGS={H1:"h4",H2:"h4",H3:"h5",H4:"h5",H5:"h6",H6:"h6"};
+function safeHref(href){
+  href=String(href||"").trim();
+  if(/^https?:\/\//i.test(href)||/^mailto:/i.test(href))return href;
+  return null;
+}
+function isCtaLink(a,text){
+  if(!text||text.length>48||/^https?:\/\//i.test(text))return false;
+  var style=String(a.getAttribute&&a.getAttribute("style")||"").toLowerCase();
+  var cls=String(a.getAttribute&&a.getAttribute("class")||"").toLowerCase();
+  if(/background|padding|border-radius|display\s*:\s*(inline-)?block/.test(style))return true;
+  if(/btn|button|cta/.test(cls))return true;
+  return /^(log ?in|sign ?in|sign ?up|confirm|verify|activate|access|open|continue|reset|get started|masuk|konfirmasi|verifikasi|aktifkan|buka|lanjut)/i.test(text);
+}
+function appendTextWithLinks(parent,text){
+  var re=/(https?:\/\/[^\s<>"']+)/g,last=0,m;
+  text=String(text||"").replace(/\s+/g," ");
+  while((m=re.exec(text))!==null){
+    if(m.index>last)parent.appendChild(document.createTextNode(text.slice(last,m.index)));
+    var url=m[1].replace(/[).,;:!?]+$/,"");
+    var tail=m[1].slice(url.length);
+    var a=document.createElement("a");
+    a.href=url;a.target="_blank";a.rel="noopener noreferrer";a.textContent=url;
+    parent.appendChild(a);
+    if(tail)parent.appendChild(document.createTextNode(tail));
+    last=m.index+m[1].length;
+  }
+  if(last<text.length)parent.appendChild(document.createTextNode(text.slice(last)));
+}
+function cleanInline(node,out){
+  Array.prototype.forEach.call(node.childNodes,function(child){cleanNode(child,out)});
+}
+function cleanNode(child,out){
+    if(child.nodeType===3){appendTextWithLinks(out,child.nodeValue);return}
+    if(child.nodeType!==1)return;
+    var tag=child.tagName;
+    if(SKIP_TAGS[tag])return;
+    var style=String(child.getAttribute("style")||"").toLowerCase();
+    if(/display\s*:\s*none|visibility\s*:\s*hidden/.test(style))return;
+    if(tag==="BR"){out.appendChild(document.createElement("br"));return}
+    if(tag==="IMG"){
+      var alt=String(child.getAttribute("alt")||"").trim();
+      if(alt&&alt.length>2)appendTextWithLinks(out," "+alt+" ");
+      return;
+    }
+    if(tag==="A"){
+      var href=safeHref(child.getAttribute("href"));
+      var label=(child.textContent||"").replace(/\s+/g," ").trim();
+      if(!href){appendTextWithLinks(out,label);return}
+      var a=document.createElement("a");
+      a.href=href;a.target="_blank";a.rel="noopener noreferrer";
+      if(isCtaLink(child,label))a.className="mail-cta";
+      appendTextWithLinks(a,label||href);
+      out.appendChild(a);
+      return;
+    }
+    if(tag==="STRONG"||tag==="B"||tag==="EM"||tag==="I"||tag==="U"||tag==="SMALL"||tag==="SPAN"||tag==="FONT"||tag==="CODE"){
+      var el=document.createElement(tag==="FONT"||tag==="SPAN"?"span":tag.toLowerCase());
+      cleanInline(child,el);
+      if(el.textContent.trim())out.appendChild(el);
+      return;
+    }
+    cleanInline(child,out);
+}
+function flushPara(out,buf){
+  var text=buf.textContent.replace(/\s+/g," ").trim();
+  if(text){
+    var p=document.createElement("p");
+    while(buf.firstChild)p.appendChild(buf.firstChild);
+    /* rapikan spasi di tepi paragraf */
+    if(p.firstChild&&p.firstChild.nodeType===3)p.firstChild.nodeValue=p.firstChild.nodeValue.replace(/^\s+/,"");
+    if(p.lastChild&&p.lastChild.nodeType===3)p.lastChild.nodeValue=p.lastChild.nodeValue.replace(/\s+$/,"");
+    out.appendChild(p);
+  }else{
+    while(buf.firstChild)buf.removeChild(buf.firstChild);
+  }
+}
+function walkBlocks(node,out,buf){
+  Array.prototype.forEach.call(node.childNodes,function(child){
+    if(child.nodeType===3){
+      if(child.nodeValue.trim())appendTextWithLinks(buf,child.nodeValue);
+      return;
+    }
+    if(child.nodeType!==1)return;
+    var tag=child.tagName;
+    if(SKIP_TAGS[tag])return;
+    var style=String(child.getAttribute("style")||"").toLowerCase();
+    if(/display\s*:\s*none|visibility\s*:\s*hidden/.test(style))return;
+    if(tag==="BR"){flushPara(out,buf);return}
+    if(tag==="HR"){flushPara(out,buf);var hr=document.createElement("hr");hr.className="mail-hr";out.appendChild(hr);return}
+    if(HEAD_TAGS[tag]){
+      flushPara(out,buf);
+      var h=document.createElement(HEAD_TAGS[tag]);
+      cleanInline(child,h);
+      if(h.textContent.trim())out.appendChild(h);
+      return;
+    }
+    if(tag==="UL"||tag==="OL"){
+      flushPara(out,buf);
+      var list=document.createElement(tag.toLowerCase());
+      Array.prototype.forEach.call(child.children,function(li){
+        if(li.tagName!=="LI")return;
+        var item=document.createElement("li");
+        cleanInline(li,item);
+        if(item.textContent.trim())list.appendChild(item);
+      });
+      if(list.children.length)out.appendChild(list);
+      return;
+    }
+    if(tag==="BLOCKQUOTE"){
+      flushPara(out,buf);
+      var q=document.createElement("blockquote");
+      var qbuf=document.createElement("span");
+      walkBlocks(child,q,qbuf);flushPara(q,qbuf);
+      if(q.textContent.trim())out.appendChild(q);
+      return;
+    }
+    if(BLOCK_TAGS[tag]){
+      flushPara(out,buf);
+      walkBlocks(child,out,buf);
+      flushPara(out,buf);
+      return;
+    }
+    cleanNode(child,buf);
+  });
+}
+function renderMailBody(container,body,isHtml){
+  container.innerHTML="";
+  body=String(body||"");
+  if(isHtml&&window.DOMParser){
+    var doc=new DOMParser().parseFromString(body,"text/html");
+    var buf=document.createElement("span");
+    walkBlocks(doc.body,container,buf);
+    flushPara(container,buf);
+  }else{
+    body.split(/\n\s*\n/).forEach(function(part){
+      var lines=part.split("\n").map(function(s){return s.trim()}).filter(Boolean);
+      if(!lines.length)return;
+      var p=document.createElement("p");
+      lines.forEach(function(line,i){
+        if(i)p.appendChild(document.createElement("br"));
+        appendTextWithLinks(p,line);
+      });
+      container.appendChild(p);
+    });
+  }
+  if(!container.children.length){
+    var p=document.createElement("p");
+    p.textContent="(isi email kosong)";
+    container.appendChild(p);
+  }
+}
 function email(){return state?state.user+"@"+state.domain:""}
 function renderAddr(){
   if(!state){addrEl.textContent="-";return}
@@ -193,11 +365,11 @@ function renderList(list){
   list.forEach(function(m){
     var b=document.createElement("button");
     b.type="button";b.className="mail"+(String(m.mail_read)==="0"?" unread":"");
-    b.innerHTML='<div class="from">'+esc(m.mail_from||"(tanpa pengirim)")
+    b.innerHTML='<div class="from">'+esc(cleanText(m.mail_from)||"(tanpa pengirim)")
       +(String(m.mail_read)==="0"?'<span class="new">BARU</span>':"")
       +'<span class="time">'+esc(m.mail_date||"")+'</span></div>'
-      +'<div class="subj">'+esc(m.mail_subject||"(tanpa subjek)")+'</div>'
-      +'<div class="snip">'+esc(m.mail_excerpt||"")+'</div>';
+      +'<div class="subj">'+esc(cleanText(m.mail_subject)||"(tanpa subjek)")+'</div>'
+      +'<div class="snip">'+esc(cleanText(m.mail_excerpt))+'</div>';
     b.addEventListener("click",function(){openMail(m)});
     listEl.appendChild(b);
   });
@@ -223,10 +395,10 @@ function openMail(m){
   setStatus("Membuka email...");
   api("read",{id:String(m.mail_id)}).then(function(data){
     var mail=data||m;
-    $("rSubj").textContent=mail.mail_subject||"(tanpa subjek)";
-    $("rMeta").textContent="Dari: "+(mail.mail_from||"-")+"  |  "+(mail.mail_date||"");
+    $("rSubj").textContent=cleanText(mail.mail_subject)||"(tanpa subjek)";
+    $("rMeta").textContent="Dari: "+(cleanText(mail.mail_from)||"-")+"  |  "+(mail.mail_date||"");
     var body=mail.mail_body||m.mail_body||m.mail_excerpt||"";
-    $("rBody").textContent=(mail.content_type==="html"||/<[a-z][\s\S]*>/i.test(body))?stripHtml(body):String(body).trim();
+    renderMailBody($("rBody"),body,mail.content_type==="html"||/<[a-z][\s\S]*>/i.test(body));
     $("reader").classList.add("open");
     $("inboxCard").style.display="none";
     setStatus("");
