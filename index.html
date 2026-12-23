@@ -79,6 +79,22 @@ background:rgba(2,8,23,.55);border:1px solid rgba(56,189,248,.18);border-radius:
 text-decoration:none;background:linear-gradient(120deg,#22d3ee,#2563eb);box-shadow:0 0 18px rgba(34,211,238,.4);
 clip-path:polygon(9px 0,100% 0,100% calc(100% - 9px),calc(100% - 9px) 100%,0 100%,0 9px)}
 .body a.mail-cta:active{transform:scale(.97)}
+.body .sum-label{font-size:11px;letter-spacing:.18em;color:#7dd3fc;font-weight:800;margin:0 0 8px}
+.body .otp-code{font-size:34px;font-weight:800;letter-spacing:.22em;text-align:center;color:#fff;
+background:rgba(8,47,73,.65);border:1px dashed rgba(56,189,248,.65);border-radius:14px;padding:14px 8px;margin:0 0 10px;
+text-shadow:0 0 18px rgba(34,211,238,.65);word-break:break-all}
+.body .sum-btn{display:block;width:100%;text-align:center;margin:0 0 10px;padding:14px 18px;border-radius:14px;
+color:#fff;font-weight:800;font-size:16px;text-decoration:none;background:linear-gradient(120deg,#22d3ee,#2563eb);
+box-shadow:0 0 22px rgba(34,211,238,.5);clip-path:polygon(10px 0,100% 0,100% calc(100% - 10px),calc(100% - 10px) 100%,0 100%,0 10px)}
+.body .sum-btn:active{transform:scale(.97)}
+.body .sum-row{display:flex;gap:10px;margin:0 0 4px}
+.body .sum-row button{flex:1;min-height:46px;font-size:14px}
+.body .sum-note{color:#93a9c9;font-size:12.5px;text-align:center;margin:2px 0 8px;word-break:break-all}
+.body .sum-text{color:#cfe6ff}
+.body .full-toggle{display:block;width:100%;min-height:42px;margin-top:10px;font-size:13px;color:#93a9c9;
+background:transparent;border:1px solid rgba(56,189,248,.25);clip-path:none}
+.body .full-body{display:none;margin-top:12px;border-top:1px solid rgba(56,189,248,.2);padding-top:12px}
+.body .full-body.open{display:block}
 .body .mail-hr{border:none;border-top:1px solid rgba(56,189,248,.25);margin:14px 0}
 .note{text-align:center;color:#64748b;font-size:11.5px;line-height:1.65;padding:2px 8px}
 .spin{display:inline-block;width:14px;height:14px;border:2px solid rgba(255,255,255,.35);border-top-color:#fff;border-radius:50%;animation:sp .7s linear infinite;vertical-align:-2px;margin-right:7px}
@@ -214,17 +230,27 @@ function cleanNode(child,out){
     if(tag==="BR"){out.appendChild(document.createElement("br"));return}
     if(tag==="IMG"){
       var alt=String(child.getAttribute("alt")||"").trim();
-      if(alt&&alt.length>2)appendTextWithLinks(out," "+alt+" ");
+      /* alt berupa URL (logo/header email) jangan ditampilkan sebagai teks */
+      if(alt&&alt.length>2&&!/^https?:\/\//i.test(alt)&&alt.indexOf("/")<0)
+        appendTextWithLinks(out," "+alt+" ");
       return;
     }
     if(tag==="A"){
       var href=safeHref(child.getAttribute("href"));
       var label=(child.textContent||"").replace(/\s+/g," ").trim();
+      if(!label){
+        /* link isinya cuma gambar/logo: pakai alt bermakna, selain itu buang
+           (jangan tampilkan href sebagai teks, itu sumber link berulang) */
+        var img=child.querySelector?child.querySelector("img"):null;
+        var ialt=img?String(img.getAttribute("alt")||"").trim():"";
+        if(ialt&&ialt.length>2&&!/^https?:\/\//i.test(ialt)&&ialt.indexOf("/")<0)label=ialt;
+        else return;
+      }
       if(!href){appendTextWithLinks(out,label);return}
       var a=document.createElement("a");
       a.href=href;a.target="_blank";a.rel="noopener noreferrer";
       if(isCtaLink(child,label))a.className="mail-cta";
-      appendTextWithLinks(a,label||href);
+      appendTextWithLinks(a,label);
       out.appendChild(a);
       return;
     }
@@ -298,14 +324,70 @@ function walkBlocks(node,out,buf){
     cleanNode(child,buf);
   });
 }
-function renderMailBody(container,body,isHtml){
-  container.innerHTML="";
-  body=String(body||"");
+function dedupeLinks(container){
+  /* buang link identik berurutan (href+teks sama, hanya dipisah spasi/br/paragraf kosong) */
+  var anchors=Array.prototype.slice.call(container.querySelectorAll("a"));
+  var prev=null;
+  anchors.forEach(function(a){
+    if(prev&&a.href===prev.href&&a.textContent.trim()===prev.textContent.trim()){
+      var between="",node=prev;
+      while(node&&node!==a){
+        node=node.nextSibling||(node.parentNode&&node.parentNode!==container?node.parentNode.nextSibling:null);
+        if(node&&node!==a&&node.nodeType===3)between+=node.nodeValue;
+        if(node&&node!==a&&node.nodeType===1&&node.tagName!=="BR")between+=node.textContent;
+      }
+      if(!between.trim()){
+        var p=a.parentNode;
+        a.remove();
+        if(p&&p!==container&&!p.textContent.trim())p.remove();
+        return;
+      }
+    }
+    prev=a;
+  });
+}
+function unwrapBold(el){
+  Array.prototype.slice.call(el.querySelectorAll("strong,b")).forEach(function(s){
+    while(s.firstChild)s.parentNode.insertBefore(s.firstChild,s);
+    s.remove();
+  });
+}
+function mergeGreeting(container){
+  var paras=Array.prototype.slice.call(container.querySelectorAll(":scope > p"));
+  paras.forEach(function(p){
+    /* "Hi<br>email," dalam satu paragraf -> satu baris normal */
+    var clone=p.cloneNode(true);
+    Array.prototype.slice.call(clone.querySelectorAll("br")).forEach(function(br){
+      br.replaceWith(document.createTextNode(" "));
+    });
+    if(/^\s*(hi|hello|halo|hai|dear)\b.{0,70}$/i.test(clone.textContent.replace(/\s+/g," "))){
+      Array.prototype.slice.call(p.querySelectorAll("br")).forEach(function(br){
+        br.replaceWith(document.createTextNode(" "));
+      });
+      unwrapBold(p);
+      if(!p.querySelector("a"))p.textContent=p.textContent.replace(/\s+/g," ").trim();
+    }
+  });
+  /* paragraf sapaan sendiri ("Hi") gabung ke paragraf berikutnya */
+  for(var i=0;i<paras.length-1;i++){
+    var p=paras[i],next=paras[i+1];
+    if(!p.parentNode||!next.parentNode)continue;
+    if(/^\s*(hi|hello|halo|hai|dear)[,!\s]*$/i.test(p.textContent)){
+      p.appendChild(document.createTextNode(" "));
+      while(next.firstChild)p.appendChild(next.firstChild);
+      next.remove();
+      unwrapBold(p);
+      if(!p.querySelector("a"))p.textContent=p.textContent.replace(/\s+/g," ").trim();
+    }
+  }
+}
+function buildFullBody(body,isHtml){
+  var full=document.createElement("div");
   if(isHtml&&window.DOMParser){
     var doc=new DOMParser().parseFromString(body,"text/html");
     var buf=document.createElement("span");
-    walkBlocks(doc.body,container,buf);
-    flushPara(container,buf);
+    walkBlocks(doc.body,full,buf);
+    flushPara(full,buf);
   }else{
     body.split(/\n\s*\n/).forEach(function(part){
       var lines=part.split("\n").map(function(s){return s.trim()}).filter(Boolean);
@@ -315,13 +397,140 @@ function renderMailBody(container,body,isHtml){
         if(i)p.appendChild(document.createElement("br"));
         appendTextWithLinks(p,line);
       });
-      container.appendChild(p);
+      full.appendChild(p);
     });
   }
-  if(!container.children.length){
-    var p=document.createElement("p");
-    p.textContent="(isi email kosong)";
+  dedupeLinks(full);
+  mergeGreeting(full);
+  Array.prototype.slice.call(full.querySelectorAll(":scope > p")).forEach(function(p){
+    if(!p.textContent.trim())p.remove();
+  });
+  return full;
+}
+function findOtp(text,full){
+  var m=text.match(/\b(?:otp|kode(?:\s+verifikasi)?|verification\s+code|security\s+code|code|pin)\b\s*(?:is|adalah|anda|:|-)?\s*(\d{4,8})\b/i);
+  if(m)return m[1];
+  m=text.match(/\b(?:otp|kode|code)\b[^.\d]{0,30}?(\d{3})[- ](\d{3})\b/i);
+  if(m)return m[1]+m[2];
+  if(full){
+    var paras=full.querySelectorAll(":scope > p");
+    for(var i=0;i<paras.length;i++){
+      var t=paras[i].textContent.trim();
+      if(/^\d{4,8}$/.test(t))return t;
+    }
+  }
+  return null;
+}
+function findMainLink(full){
+  var best=null,bestScore=0;
+  Array.prototype.forEach.call(full.querySelectorAll("a"),function(a){
+    var href=a.href||"",label=a.textContent.replace(/\s+/g," ").trim();
+    if(!/^https?:\/\//i.test(href))return;
+    if(/unsubscribe|privacy|terms|facebook\.com|instagram\.com|twitter\.com|x\.com|youtube\.com|linkedin\.com/i.test(href))return;
+    if(/^(unsubscribe|privacy|terms|berhenti berlangganan|kebijakan)/i.test(label))return;
+    var score=0;
+    if(a.className==="mail-cta")score+=50;
+    if(/log ?in|sign ?in|confirm|verify|activate|access|reset|masuk|konfirmasi|verifikasi|aktifkan/i.test(label))score+=40;
+    if(/[?&](code|token|key)=/i.test(href))score+=40;
+    if(/confirm|verify|activate|auth|login|reset|magic/i.test(href))score+=25;
+    if(label&&!/^https?:\/\//i.test(label))score+=5;
+    if(score>bestScore){bestScore=score;best={href:href,label:label}}
+  });
+  return bestScore>=25?best:null;
+}
+function copyText(text,btn,doneLabel){
+  var done=function(){
+    var old=btn.textContent;btn.textContent=doneLabel;
+    setTimeout(function(){btn.textContent=old},1600);
+  };
+  if(navigator.clipboard&&navigator.clipboard.writeText){
+    navigator.clipboard.writeText(text).then(done).catch(function(){fallback();done()});
+  }else{fallback();done()}
+  function fallback(){
+    var t=document.createElement("textarea");
+    t.value=text;document.body.appendChild(t);t.select();
+    try{document.execCommand("copy")}catch(e){}
+    t.remove();
+  }
+}
+/* Baca Email ringkas: hanya yang penting — kode OTP dan/atau tombol
+   verifikasi utama yang bisa diklik. Isi panjang/header/footer disembunyikan
+   di balik "Lihat isi lengkap". Tanpa OTP/link: ringkasan teks secukupnya. */
+function renderMailBody(container,body,isHtml){
+  container.innerHTML="";
+  body=String(body||"");
+  var full=buildFullBody(body,isHtml);
+  var text=Array.prototype.map.call(full.children,function(el){
+    return el.textContent.replace(/\s+/g," ").trim();
+  }).filter(Boolean).join(" ");
+  var otp=findOtp(text,full);
+  var link=findMainLink(full);
+  if(otp){
+    var lab=document.createElement("div");lab.className="sum-label";lab.textContent="KODE OTP";
+    container.appendChild(lab);
+    var code=document.createElement("div");code.className="otp-code";code.textContent=otp;
+    container.appendChild(code);
+    var row=document.createElement("div");row.className="sum-row";
+    var bCopy=document.createElement("button");bCopy.type="button";bCopy.className="primary";
+    bCopy.textContent="Salin Kode";
+    bCopy.addEventListener("click",function(){copyText(otp,bCopy,"Kode disalin")});
+    row.appendChild(bCopy);container.appendChild(row);
+  }
+  if(link){
+    if(!otp){
+      var lab2=document.createElement("div");lab2.className="sum-label";lab2.textContent="LINK VERIFIKASI";
+      container.appendChild(lab2);
+    }
+    var btn=document.createElement("a");
+    btn.className="sum-btn";btn.href=link.href;btn.target="_blank";btn.rel="noopener noreferrer";
+    btn.textContent=(link.label&&!/^https?:\/\//i.test(link.label))?link.label:"Buka Link Verifikasi";
+    container.appendChild(btn);
+    var host="";try{host=new URL(link.href).hostname}catch(e){}
+    if(host){
+      var note=document.createElement("div");note.className="sum-note";note.textContent=host;
+      container.appendChild(note);
+    }
+    var row2=document.createElement("div");row2.className="sum-row";
+    var bLink=document.createElement("button");bLink.type="button";bLink.textContent="Salin Link";
+    bLink.addEventListener("click",function(){copyText(link.href,bLink,"Link disalin")});
+    row2.appendChild(bLink);container.appendChild(row2);
+  }
+  if(!otp&&!link){
+    var paras=Array.prototype.slice.call(full.querySelectorAll(":scope > p"))
+      .filter(function(p){
+        var t=p.textContent.replace(/\s+/g," ").trim();
+        if(!t||/unsubscribe|berhenti berlangganan|privacy|kebijakan privasi|terms/i.test(t))return false;
+        /* paragraf isinya cuma link footer pendek -> buang */
+        var linkText=Array.prototype.map.call(p.querySelectorAll("a"),function(a){return a.textContent.trim()}).join(" ");
+        if(linkText&&linkText.length>=t.length-2&&t.length<60)return false;
+        return true;
+      })
+      .map(function(p){return p.textContent.replace(/\s+/g," ").trim()});
+    var summary=paras.slice(0,3).join(" ");
+    if(summary.length>320)summary=summary.slice(0,320).replace(/\s+\S*$/,"")+"...";
+    var p=document.createElement("p");p.className="sum-text";
+    p.textContent=summary||"(isi email kosong)";
     container.appendChild(p);
+  }
+  var expiry=text.split(/(?<=[.!?])\s+/).filter(function(s){
+    return /expire[sd]?|kedaluwarsa|berlaku\s+\d/i.test(s)&&s.length<140;
+  })[0];
+  if((otp||link)&&expiry){
+    var ex=document.createElement("div");ex.className="sum-note";
+    ex.textContent=expiry.trim();
+    container.appendChild(ex);
+  }
+  if(full.children.length){
+    var toggle=document.createElement("button");
+    toggle.type="button";toggle.className="full-toggle";toggle.textContent="Lihat isi lengkap";
+    var fullWrap=document.createElement("div");fullWrap.className="full-body";
+    while(full.firstChild)fullWrap.appendChild(full.firstChild);
+    toggle.addEventListener("click",function(){
+      var open=fullWrap.classList.toggle("open");
+      toggle.textContent=open?"Sembunyikan isi lengkap":"Lihat isi lengkap";
+    });
+    container.appendChild(toggle);
+    container.appendChild(fullWrap);
   }
 }
 function email(){return state?state.user+"@"+state.domain:""}
