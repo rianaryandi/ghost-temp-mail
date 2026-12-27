@@ -127,10 +127,16 @@ border-radius:20px;padding:20px;box-shadow:0 24px 60px rgba(0,0,0,.55),0 0 30px 
   <div class="status" id="status" role="status"></div>
 </section>
 
+<section class="card" aria-label="Pilih penyedia">
+  <div class="domhead"><div class="label">PILIH PENYEDIA</div><span class="count">3 API</span></div>
+  <div class="chips" id="providers"></div>
+  <div class="meta" id="providerMeta">Kalau satu penyedia gagal, otomatis pindah ke berikutnya.</div>
+</section>
+
 <section class="card" aria-label="Pilih domain">
-  <div class="domhead"><div class="label">PILIH DOMAIN</div><span class="count">10 DOMAIN</span></div>
+  <div class="domhead"><div class="label">PILIH DOMAIN</div><span class="count" id="domCount">10 DOMAIN</span></div>
   <div class="chips" id="chips"></div>
-  <div class="meta">Semua domain masuk ke inbox yang sama.</div>
+  <div class="meta" id="domMeta">Semua domain masuk ke inbox yang sama.</div>
 </section>
 
 <section class="card reader" id="reader" aria-label="Baca email">
@@ -154,7 +160,7 @@ Sebagian situs memblokir domain email sementara. Sesi hanya disimpan di browser 
 <div class="overlay" id="confirmOverlay" role="dialog" aria-modal="true" aria-labelledby="confirmTitle">
   <div class="dialog">
     <h3 id="confirmTitle">Ganti alamat?</h3>
-    <p>Alamat baru dibuat dan inbox alamat lama ditinggalkan. Email yang sudah masuk tidak bisa dibuka lagi dari sini.</p>
+    <p id="confirmText">Alamat baru dibuat dan inbox alamat lama ditinggalkan. Email yang sudah masuk tidak bisa dibuka lagi dari sini.</p>
     <div class="row">
       <button id="btnCancel" type="button">Batal</button>
       <button class="primary" id="btnOk" type="button">Oke</button>
@@ -167,10 +173,14 @@ Sebagian situs memblokir domain email sementara. Sesi hanya disimpan di browser 
 "use strict";
 var DOMAINS=["sharklasers.com","grr.la","guerrillamail.com","spam4.me","guerrillamail.info",
 "guerrillamail.biz","guerrillamail.de","guerrillamail.net","guerrillamail.org","guerrillamailblock.com"];
-var KEY="ghost_temp_mail_v2";
+var PROVIDERS=[
+ {id:"guerrilla",name:"Guerrilla",domains:DOMAINS,meta:"10 domain, semua masuk ke inbox yang sama."},
+ {id:"onesec",name:"1Sec",domains:["1sec.email"],meta:"Domain 1sec.email, alamat berlaku 24 jam."},
+ {id:"maildrop",name:"Maildrop",domains:["maildrop.cc"],meta:"Domain maildrop.cc, inbox publik, maks 10 email."}];
+var KEY="ghost_temp_mail_v3";
 var state=null,busy=false;
 var $=function(id){return document.getElementById(id)};
-var addrEl=$("addr"),statusEl=$("status"),listEl=$("list"),countEl=$("count"),chipsEl=$("chips");
+var addrEl=$("addr"),statusEl=$("status"),listEl=$("list"),countEl=$("count"),chipsEl=$("chips"),providersEl=$("providers");
 
 function setStatus(m,k){statusEl.textContent=m||"";statusEl.className="status"+(k?" "+k:"")}
 function save(){try{localStorage.setItem(KEY,JSON.stringify(state))}catch(e){}}
@@ -534,26 +544,46 @@ function renderMailBody(container,body,isHtml){
   }
 }
 function email(){return state?state.user+"@"+state.domain:""}
+function providerOf(id){return PROVIDERS.filter(function(p){return p.id===id})[0]||PROVIDERS[0]}
 function renderAddr(){
+  Array.prototype.forEach.call(providersEl.children,function(ch){
+    ch.classList.toggle("on",!!state&&ch.dataset.provider===state.provider)});
   if(!state){addrEl.textContent="-";return}
   addrEl.innerHTML=esc(state.user)+"<b>@"+esc(state.domain)+"</b>";
-  Array.prototype.forEach.call(chipsEl.children,function(ch){
-    ch.classList.toggle("on",ch.dataset.domain===state.domain)});
-}
-DOMAINS.forEach(function(dom){
-  var b=document.createElement("button");
-  b.type="button";b.className="chip";b.textContent=dom;b.dataset.domain=dom;
-  b.addEventListener("click",function(){
-    if(!state)return;
-    state.domain=dom;save();renderAddr();
-    setStatus("Domain diganti ke "+dom+". Inbox tetap sama.","ok");
+  var prov=providerOf(state.provider);
+  $("domCount").textContent=prov.domains.length+" DOMAIN";
+  $("domMeta").textContent=prov.meta;
+  chipsEl.innerHTML="";
+  prov.domains.forEach(function(dom){
+    var b=document.createElement("button");
+    b.type="button";b.className="chip"+(dom===state.domain?" on":"");
+    b.textContent=dom;b.dataset.domain=dom;
+    b.addEventListener("click",function(){
+      if(!state||state.provider!=="guerrilla")return;
+      state.domain=dom;save();renderAddr();
+      setStatus("Domain diganti ke "+dom+". Inbox tetap sama.","ok");
+    });
+    chipsEl.appendChild(b);
   });
-  chipsEl.appendChild(b);
+}
+var pendingProvider=null;
+PROVIDERS.forEach(function(p){
+  var b=document.createElement("button");
+  b.type="button";b.className="chip";b.textContent=p.name;b.dataset.provider=p.id;
+  b.addEventListener("click",function(){
+    if(state&&state.provider===p.id)return;
+    pendingProvider=p.id;
+    $("confirmTitle").textContent="Pindah ke "+p.name+"?";
+    $("confirmText").textContent="Alamat baru dibuat di penyedia "+p.name+" dan inbox alamat lama ditinggalkan. Email yang sudah masuk tidak bisa dibuka lagi dari sini.";
+    $("confirmOverlay").classList.add("open");
+  });
+  providersEl.appendChild(b);
 });
 
 function api(action,extra){
   var body=Object.assign({action:action},extra||{});
-  if(state&&state.sid&&action!=="create")body.sid=state.sid;
+  if(!body.provider)body.provider=state?state.provider:"guerrilla";
+  if(state&&action!=="create"){body.sid=state.sid||"";body.address=email()}
   return fetch("/api/mail",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify(body)})
     .then(function(r){return r.json().then(function(j){
       if(!r.ok||!j.ok)throw new Error(j.error||("http "+r.status));
@@ -615,23 +645,34 @@ function openMail(m){
   }).catch(function(){setStatus("Gagal membuka email.","err")});
 }
 function applySession(data,keepDomain){
-  if(!data||!data.email_addr||!data.sid_token)throw new Error("bad");
-  var parts=String(data.email_addr).split("@");
-  state={user:parts[0],domain:(keepDomain&&state&&DOMAINS.indexOf(state.domain)>=0)?state.domain
-    :(DOMAINS.indexOf(parts[1])>=0?parts[1]:DOMAINS[0]),
-    sid:data.sid_token,created:Date.now()};
+  if(!data||!data.address)throw new Error("bad");
+  var prov=providerOf(data.provider);
+  var parts=String(data.address).split("@");
+  state={provider:prov.id,user:parts[0],
+    domain:(keepDomain&&state&&state.provider===prov.id&&prov.domains.indexOf(state.domain)>=0)
+      ?state.domain:(prov.domains.indexOf(parts[1])>=0?parts[1]:prov.domains[0]),
+    sid:data.sid||"",created:Date.now()};
   save();renderAddr();
 }
-function createAddress(keepDomain){
+function createAddress(keepDomain,providerId){
+  var start=providerId?PROVIDERS.map(function(p){return p.id}).indexOf(providerId):0;
+  if(start<0)start=0;
+  var order=PROVIDERS.slice(start).concat(PROVIDERS.slice(0,start));
   setStatus("Membuat alamat baru...");
-  return api("create").then(function(data){
-    applySession(data,keepDomain);
-    setStatus("Alamat siap dipakai.","ok");
-    return refresh(true);
-  }).catch(function(){
-    addrEl.textContent="-";
-    setStatus("Gagal membuat alamat. Coba refresh halaman.","err");
-  });
+  var attempt=function(i){
+    if(i>=order.length){
+      addrEl.textContent="-";
+      setStatus("Semua penyedia gagal membuat alamat. Coba refresh halaman.","err");
+      return Promise.resolve(false);
+    }
+    return api("create",{provider:order[i].id}).then(function(data){
+      applySession(data,keepDomain);
+      setStatus(i>0?"Penyedia sebelumnya gagal, alamat dibuat di "+order[i].name+"."
+        :"Alamat siap dipakai ("+order[i].name+").","ok");
+      return refresh(true);
+    }).catch(function(){return attempt(i+1)});
+  };
+  return attempt(0);
 }
 function changeAddress(){
   var btn=$("btnChange");btn.disabled=true;btn.innerHTML='<span class="spin"></span>Memuat...';
@@ -642,8 +683,9 @@ function changeAddress(){
     setStatus("Alamat diganti. Inbox lama ditinggalkan.","ok");
     return refresh(true);
   }).catch(function(){
+    var prov=state?state.provider:"guerrilla";
     state=null;
-    return createAddress(true);
+    return createAddress(false,prov);
   }).then(function(){
     btn.disabled=false;btn.textContent="Ganti Alamat";
   });
@@ -663,14 +705,24 @@ $("btnCopy").addEventListener("click",function(){
   }
 });
 $("btnChange").addEventListener("click",function(){
-  if(state)$("confirmOverlay").classList.add("open");
+  if(!state)return;
+  pendingProvider=null;
+  $("confirmTitle").textContent="Ganti alamat?";
+  $("confirmText").textContent="Alamat baru dibuat dan inbox alamat lama ditinggalkan. Email yang sudah masuk tidak bisa dibuka lagi dari sini.";
+  $("confirmOverlay").classList.add("open");
 });
 $("btnCancel").addEventListener("click",function(){
+  pendingProvider=null;
   $("confirmOverlay").classList.remove("open");
 });
 $("btnOk").addEventListener("click",function(){
   $("confirmOverlay").classList.remove("open");
-  changeAddress();
+  if(pendingProvider){
+    var prov=pendingProvider;pendingProvider=null;
+    $("reader").classList.remove("open");
+    $("inboxCard").style.display="";
+    createAddress(false,prov);
+  }else changeAddress();
 });
 $("confirmOverlay").addEventListener("click",function(e){
   if(e.target===this)this.classList.remove("open");
@@ -683,10 +735,11 @@ $("btnBack").addEventListener("click",function(){
 });
 
 state=load();
-if(state&&state.user&&state.sid&&DOMAINS.indexOf(state.domain)>=0){
+if(state&&state.user&&providerOf(state.provider).domains.indexOf(state.domain)>=0
+  &&(state.provider!=="guerrilla"||state.sid)){
   renderAddr();
   setStatus("Alamat sebelumnya dipulihkan dari browser ini.","ok");
-  refresh(true).then(function(ok){if(!ok)createAddress(true)});
+  refresh(true).then(function(ok){if(!ok)createAddress(false,state?state.provider:null)});
 }else{
   state=null;
   createAddress(false);
